@@ -19,7 +19,7 @@ import {
 import { buildHubSummary } from "@/app/hubSummary";
 import { SignaturePad } from "@/app/SignaturePad";
 import type { EstadoOrden, TiemposOrden, BorradorOrden, BitacoraOrden, CategoriaEquipo } from "@/app/redesCatalogo";
-import { AVISOS_WA, avisoDeEstado, mensajeWhatsapp, type TipoAviso } from "@/app/redesCatalogo";
+import { AVISOS_WA, avisoDeEstado, mensajeWhatsapp, telDigitos, type TipoAviso } from "@/app/redesCatalogo";
 import { ORDEN_LABEL, ORDEN_ESTADOS_TODOS, ORDEN_SIN_EJECUTAR, ORDEN_PERMITE_BITACORA, pasosDeOrden, comoLlegarUrl, waUrl,
   buildDescTecnica, equipoCompleto, equipoIncompleto, cerrarEquipo, aplicarEstadoOrden, mezclarRedes, tieneCredenciales, CATEGORIAS } from "@/app/redesCatalogo";
 import { EquipoEditor } from "@/app/EquipoEditor";
