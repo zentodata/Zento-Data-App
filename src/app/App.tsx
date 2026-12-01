@@ -8,7 +8,8 @@ import {
 } from "lucide-react";
 import { ImageWithFallback } from "@/app/components/figma/ImageWithFallback";
 import logoImg from "@/imports/PERFIL-Photoroom_-_copia.png";
-import { descargarPdfCotizacion, imprimirPdfCotizacion } from "@/app/pdfCotizacion";
+import { descargarPdfCotizacion, imprimirPdfCotizacion, pdfCotizacionBytes } from "@/app/pdfCotizacion";
+import { VistaPreviaPdf } from "@/app/VistaPreviaPdf";
 import { descargarPdfServicioRed, imprimirPdfServicioRed } from "@/app/pdfServicioRed";
 import {
   persist, fetchAllCloud, fetchCloud, onSyncStatusChange, getFbUrl, getFbConfig, saveFbConfig, clearFbConfig,
@@ -864,10 +865,10 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
     setItems(prev => prev.map(i => i.id === itemId ? { ...i, nombre: p.nombre, desc: p.desc, precio: p.precio } : i));
   }
 
-  function guardar() {
-    if (!form.cliente) { showToast("⚠️ El cliente es requerido"); return; }
+  const [vistaPrevia, setVistaPrevia] = useState<Cotizacion | null>(null);
+  function armarCot(): Cotizacion {
     const num = nextCotNum(cotizaciones);
-    const cot: Cotizacion = {
+    return {
       id: `COT-${String(num).padStart(4,"0")}`,
       num, ...form, servicio: svc || "", items, subtotal,
       aplicaDescuento, descuentoTipo, descuentoValor, descuentoMonto,
@@ -875,6 +876,14 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
       total,
       estado: "pendiente",
     };
+  }
+  function previsualizar() {
+    if (!form.cliente) { showToast("⚠️ Escribe el cliente para ver la vista previa"); return; }
+    setVistaPrevia(armarCot());
+  }
+  function guardar() {
+    if (!form.cliente) { showToast("⚠️ El cliente es requerido"); return; }
+    const cot = armarCot();
     const next = [cot, ...cotizaciones];
     setCotizaciones(next);
     persist("zCotizaciones", next);
@@ -897,6 +906,7 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
         </div>
         <div className="flex gap-2 flex-wrap">
           <Btn onClick={guardar}>💾 Guardar</Btn>
+          <Btn variant="ghost" onClick={previsualizar}>👁️ Vista previa</Btn>
           <Btn variant="ghost" onClick={() => setShowHist(true)}>📋 Historial</Btn>
         </div>
       </div>
@@ -1002,13 +1012,13 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
 
       <Card>
         <CardTitle>3. Productos / Servicios</CardTitle>
-        <div className="grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 mb-1 px-0.5">
+        <div className="hidden sm:grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 mb-1 px-0.5">
           {["Cant.", "Producto / Servicio", "P. Unit.", "Total", ""].map((h, i) => (
             <div key={i} className={`text-[10px] font-bold text-[#8090a8] uppercase ${i >= 2 ? "text-right" : ""}`}>{h}</div>
           ))}
         </div>
         {items.map(item => (
-          <div key={item.id} className="grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 items-start py-2 border-b border-[#0f1220] min-w-0">
+          <div key={item.id} className="grid grid-cols-[56px_1fr] sm:grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 items-start py-2.5 border-b border-[#0f1220] min-w-0">
             <input type="number" min="1" value={item.qty} onChange={e => updItem(item.id, "qty", +e.target.value)}
               className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-center focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
             <div className="flex flex-col gap-1 min-w-0">
@@ -1031,14 +1041,17 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
                 ))}
               </select>
               <input value={item.desc} onChange={e => updItem(item.id, "desc", e.target.value)} placeholder="Descripción (opcional)"
-                className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#8090a8] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
+                className="hidden sm:block bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#8090a8] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
             </div>
+            <div className="col-span-2 sm:contents flex items-center gap-2">
+              <span className="sm:hidden text-[10px] text-[#8090a8] uppercase shrink-0">P. unit.</span>
             <input type="number" min="0" step="0.01" value={item.precio} onChange={e => updItem(item.id, "precio", +e.target.value)}
-              className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-right focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
+              className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-right focus:outline-none focus:border-[#0ea5c8] flex-1 sm:flex-none w-full min-w-0" />
             <div className="text-right text-sm font-bold text-white pt-1.5 truncate">{fmt(item.qty * item.precio)}</div>
             <button onClick={() => delItem(item.id)} className="text-red-400 hover:text-red-300 w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-500/10 mt-1">
               <X size={14} />
             </button>
+            </div>
           </div>
         ))}
         <button onClick={addItem} className="w-full mt-3 py-2 border border-dashed border-[#1a2235] rounded-xl text-[#0ea5c8] text-sm font-semibold hover:border-[#0ea5c8] transition-colors">
@@ -1101,6 +1114,17 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
         </div>
       </Card>
 
+      <Modal open={!!vistaPrevia} onClose={() => setVistaPrevia(null)} title={vistaPrevia ? `Vista previa — ${vistaPrevia.id}` : ""} width="max-w-3xl">
+        {vistaPrevia && <>
+          <VistaPreviaPdf getBytes={() => pdfCotizacionBytes(vistaPrevia)} />
+          <div className="flex justify-end gap-2 mt-3 flex-wrap">
+            <Btn variant="ghost" onClick={() => setVistaPrevia(null)}>Cerrar</Btn>
+            <Btn variant="ghost" onClick={() => descargarPdfCotizacion(vistaPrevia)}>⬇️ Descargar PDF</Btn>
+            <Btn onClick={() => { setVistaPrevia(null); guardar(); }}>💾 Guardar</Btn>
+          </div>
+        </>}
+      </Modal>
+
       <Modal open={showHist} onClose={() => setShowHist(false)} title="Historial de Cotizaciones" width="max-w-2xl">
         {cotizaciones.length === 0 ? <EmptyState msg="Sin cotizaciones guardadas" /> : (
           <div className="space-y-2 max-h-96 overflow-y-auto">
@@ -1112,6 +1136,10 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0">
                   <Badge className={ESTADO_COLORS[c.estado]}>{c.estado}</Badge>
+                  <button title="Vista previa" onClick={() => setVistaPrevia(c)}
+                    className="text-[#0ea5c8] hover:text-white w-7 h-7 flex items-center justify-center rounded-lg hover:bg-[#0ea5c8]/10">
+                    <Eye size={14} />
+                  </button>
                   <button title="Descargar PDF" onClick={() => descargarPdfCotizacion(c)}
                     className="text-[#0ea5c8] hover:text-white w-7 h-7 flex items-center justify-center rounded-lg hover:bg-[#0ea5c8]/10">
                     <Download size={14} />
@@ -1139,6 +1167,7 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToas
               <Btn onClick={() => { descargarPdfCotizacion(pdfCot); }}>
                 <Download size={14} /> Descargar PDF
               </Btn>
+              <Btn variant="ghost" onClick={() => { setVistaPrevia(pdfCot); setPdfCot(null); }}>👁️ Vista previa</Btn>
               <Btn variant="ghost" onClick={() => { imprimirPdfCotizacion(pdfCot); }}>
                 🖨️ Imprimir
               </Btn>
@@ -1160,6 +1189,7 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
   showToast: (m: string) => void; addNotif: (n: Omit<Notif, "id" | "fecha" | "leida">) => void;
 }) {
   const [filter, setFilter] = useState("todas");
+  const [vistaPrevia, setVistaPrevia] = useState<Cotizacion | null>(null);
   const filtered = filter === "todas" ? cotizaciones : cotizaciones.filter(c => c.estado === filter);
   const [editing, setEditing] = useState<Cotizacion | null>(null);
   const [editForm, setEditForm] = useState({ cliente: "", proyecto: "", email: "", whatsapp: "", ubicacion: "", fecha: "", validez: "" });
@@ -1303,6 +1333,8 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
                       className="p-1.5 text-[#0ea5c8] hover:bg-[#0ea5c8]/10 rounded"><Edit2 size={13} /></button>
                     <button onClick={() => duplicarCotizacion(c)} title="Duplicar cotización"
                       className="p-1.5 text-[#0ea5c8] hover:bg-[#0ea5c8]/10 rounded"><Copy size={13} /></button>
+                    <button onClick={() => setVistaPrevia(c)} title="Vista previa (sin descargar)"
+                      className="p-1.5 text-[#0ea5c8] hover:bg-[#0ea5c8]/10 rounded"><Eye size={13} /></button>
                     <button onClick={() => descargarPdfCotizacion(c)} title="Descargar PDF"
                       className="p-1.5 text-[#0ea5c8] hover:bg-[#0ea5c8]/10 rounded"><Download size={13} /></button>
                     <button onClick={() => eliminarCotizacion(c.id)} title="Eliminar cotización"
@@ -1314,6 +1346,13 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
           </div>
         )}
       </Card>
+
+      <Modal open={!!vistaPrevia} onClose={() => setVistaPrevia(null)} title={vistaPrevia ? `Vista previa — ${vistaPrevia.id}` : ""} width="max-w-3xl">
+        {vistaPrevia && <>
+          <VistaPreviaPdf getBytes={() => pdfCotizacionBytes(vistaPrevia)} />
+          <div className="flex justify-end gap-2 mt-3"><Btn variant="ghost" onClick={() => setVistaPrevia(null)}>Cerrar</Btn><Btn onClick={() => descargarPdfCotizacion(vistaPrevia)}>⬇️ Descargar PDF</Btn></div>
+        </>}
+      </Modal>
 
       <Modal persistent open={!!editing} onClose={() => setEditing(null)} title={editing ? `Editar ${editing.id}` : ""} width="max-w-2xl">
         {editing && (
@@ -1330,13 +1369,13 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
 
             <div>
               <div className="text-xs font-bold text-[#8090a8] uppercase mb-2">Productos / Servicios</div>
-              <div className="grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 mb-1 px-0.5">
+              <div className="hidden sm:grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 mb-1 px-0.5">
                 {["Cant.", "Producto / Servicio", "P. Unit.", "Total", ""].map((h, i) => (
                   <div key={i} className={`text-[10px] font-bold text-[#8090a8] uppercase ${i >= 2 ? "text-right" : ""}`}>{h}</div>
                 ))}
               </div>
               {editItems.map(item => (
-                <div key={item.id} className="grid grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 items-start py-2 border-b border-[#0f1220] min-w-0">
+                <div key={item.id} className="grid grid-cols-[56px_1fr] sm:grid-cols-[50px_1fr_100px_90px_30px] gap-1.5 items-start py-2.5 border-b border-[#0f1220] min-w-0">
                   <input type="number" min="1" value={item.qty} onChange={e => editUpdItem(item.id, "qty", +e.target.value)}
                     className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-center focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
                   <div className="flex flex-col gap-1 min-w-0">
@@ -1353,14 +1392,17 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
                     <input value={item.nombre} onChange={e => editUpdItem(item.id, "nombre", e.target.value)} placeholder="Nombre del producto/servicio"
                       className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#e8e8f0] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
                     <input value={item.desc} onChange={e => editUpdItem(item.id, "desc", e.target.value)} placeholder="Descripción (opcional)"
-                      className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#8090a8] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
+                      className="hidden sm:block bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#8090a8] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
                   </div>
+                  <div className="col-span-2 sm:contents flex items-center gap-2">
+                    <span className="sm:hidden text-[10px] text-[#8090a8] uppercase shrink-0">P. unit.</span>
                   <input type="number" min="0" step="0.01" value={item.precio} onChange={e => editUpdItem(item.id, "precio", +e.target.value)}
-                    className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-right focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
+                    className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] text-right focus:outline-none focus:border-[#0ea5c8] flex-1 sm:flex-none w-full min-w-0" />
                   <div className="text-right text-sm font-bold text-white pt-1.5 truncate">{fmt(item.qty * item.precio)}</div>
                   <button onClick={() => editDelItem(item.id)} className="text-red-400 hover:text-red-300 w-7 h-7 flex items-center justify-center rounded-lg hover:bg-red-500/10 mt-1">
                     <X size={14} />
                   </button>
+                  </div>
                 </div>
               ))}
               <button onClick={editAddItem} className="w-full mt-3 py-2 border border-dashed border-[#1a2235] rounded-xl text-[#0ea5c8] text-sm font-semibold hover:border-[#0ea5c8] transition-colors">
