@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Component, type ReactNode } from "react";
+import { useState, useEffect, useRef, useMemo, Component, type ReactNode } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Bell, X, Menu, Plus, Trash2, Edit2, Copy, Search, LogOut, Users, Shield,
@@ -215,6 +215,7 @@ const ls = <T,>(k: string, def: T): T => { try { const d = localStorage.getItem(
 // No lanza si el almacenamiento local está lleno (las fotos en base64 pueden llenar la cuota de ~5 MB);
 // los datos siguen en memoria y en la nube.
 const lsSet = (k: string, v: unknown) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } };
+const porNombre = (a: { nombre: string }, b: { nombre: string }) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base", numeric: true });
 const today = () => new Date().toISOString().split("T")[0];
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
@@ -783,8 +784,8 @@ function Toast({ msg }: { msg: string | null }) {
 
 // ─── PAGE: COTIZADOR ──────────────────────────────────────────────────────────
 
-function CotizadorPage({ catalog, cotizaciones, setCotizaciones, showToast, addNotif, fbUrl, onFbConfigSaved, onFbDisconnect }: {
-  catalog: Producto[]; cotizaciones: Cotizacion[]; setCotizaciones: (c: Cotizacion[]) => void;
+function CotizadorPage({ catalog, cotizaciones, setCotizaciones, redes, showToast, addNotif, fbUrl, onFbConfigSaved, onFbDisconnect }: {
+  catalog: Producto[]; redes: ServicioRed[]; cotizaciones: Cotizacion[]; setCotizaciones: (c: Cotizacion[]) => void;
   showToast: (m: string) => void; addNotif: (n: Omit<Notif, "id" | "fecha" | "leida">) => void;
   fbUrl: string; onFbConfigSaved: (config: FirebaseWebConfig) => void; onFbDisconnect: () => void;
 }) {
@@ -792,6 +793,49 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, showToast, addN
   const [items, setItems] = useState<CotItem[]>([{ id: uid(), qty: 1, nombre: "", desc: "", precio: 0 }]);
   const [form, setForm] = useState({ cliente: "", proyecto: "", email: "", whatsapp: "", ubicacion: "", fecha: today(), validez: "15 días calendario" });
   const [zonaAlert, setZonaAlert] = useState<{ riesgo: number; msg: string } | null>(null);
+
+  // ── Clientes guardados + autocompletado (rellena todo menos «Proyecto») ──
+  type ClienteGuardado = { nombre: string; email: string; whatsapp: string; ubicacion: string };
+  const [guardados, setGuardados] = useState<ClienteGuardado[]>(() => ls<ClienteGuardado[]>("zCotClientes", []));
+  const [verSug, setVerSug] = useState(false);
+  useEffect(() => {
+    fetchCloud<unknown>("zCotClientes").then(c => {
+      const lista = Array.isArray(c) ? c : c && typeof c === "object" ? Object.values(c as object) : [];
+      if (!lista.length) return;
+      setGuardados(prev => {
+        const m = new Map<string, ClienteGuardado>();
+        [...(lista as ClienteGuardado[]), ...prev].forEach(x => x?.nombre && m.set(x.nombre.trim().toLowerCase(), x));
+        const next = [...m.values()]; lsSet("zCotClientes", next); return next;
+      });
+    }).catch(() => { /* sin conexión */ });
+  }, []);
+  const sugerencias = useMemo(() => {
+    const m = new Map<string, ClienteGuardado>();
+    const add = (nombre?: string, email?: string, whatsapp?: string, ubicacion?: string) => {
+      const k = (nombre || "").trim().toLowerCase(); if (!k) return;
+      const prev = m.get(k);
+      m.set(k, { nombre: (nombre || "").trim(), email: prev?.email || email || "", whatsapp: prev?.whatsapp || whatsapp || "", ubicacion: prev?.ubicacion || ubicacion || "" });
+    };
+    guardados.forEach(g => add(g.nombre, g.email, g.whatsapp, g.ubicacion));
+    [...cotizaciones].reverse().forEach(c => add(c.cliente, c.email, c.whatsapp, c.ubicacion));
+    redes.forEach(r => add(r.clienteNombre, r.clienteEmail, r.clienteWhatsapp || r.clienteTelefono, r.clienteDireccion || r.direccion));
+    return [...m.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es", { sensitivity: "base" }));
+  }, [guardados, cotizaciones, redes]);
+  const coincidencias = form.cliente.trim().length >= 2
+    ? sugerencias.filter(c => c.nombre.toLowerCase().includes(form.cliente.trim().toLowerCase()) && c.nombre.toLowerCase() !== form.cliente.trim().toLowerCase()).slice(0, 6) : [];
+  function elegirCliente(c: ClienteGuardado) {
+    setForm(f => ({ ...f, cliente: c.nombre, email: c.email || f.email, whatsapp: c.whatsapp || f.whatsapp, ubicacion: c.ubicacion || f.ubicacion }));
+    if (c.ubicacion) checkZona(c.ubicacion);
+    setVerSug(false);
+  }
+  function guardarCliente() {
+    const nombre = form.cliente.trim();
+    if (!nombre) { showToast("⚠️ Escribe el nombre del cliente"); return; }
+    const nuevo: ClienteGuardado = { nombre, email: form.email.trim(), whatsapp: form.whatsapp.trim(), ubicacion: form.ubicacion.trim() };
+    const next = [nuevo, ...guardados.filter(g => g.nombre.trim().toLowerCase() !== nombre.toLowerCase())];
+    setGuardados(next); lsSet("zCotClientes", next); persist("zCotClientes", next);
+    showToast("✅ Cliente guardado (sin la cotización)");
+  }
   const [showHist, setShowHist] = useState(false);
   const [fbConfigText, setFbConfigText] = useState("");
   const [fbConfigErr, setFbConfigErr] = useState("");
@@ -920,7 +964,21 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, showToast, addN
       <Card>
         <CardTitle>2. Datos del Cliente</CardTitle>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <Input label="Cliente *" value={form.cliente} onChange={e => setForm(f => ({ ...f, cliente: e.target.value }))} placeholder="Nombre completo" />
+          <div className="relative">
+            <Input label="Cliente *" value={form.cliente} autoComplete="off" onFocus={() => setVerSug(true)} onBlur={() => setTimeout(() => setVerSug(false), 150)}
+              onChange={e => { setForm(f => ({ ...f, cliente: e.target.value })); setVerSug(true); }} placeholder="Nombre completo" />
+            {verSug && coincidencias.length > 0 && (
+              <div className="absolute z-30 left-0 right-0 mt-1 bg-[#0b0e1a] border border-[#0ea5c8]/40 rounded-xl shadow-xl overflow-hidden">
+                {coincidencias.map(c => (
+                  <button key={c.nombre} type="button" onMouseDown={e => e.preventDefault()} onClick={() => elegirCliente(c)}
+                    className="w-full text-left px-3 py-2 hover:bg-[#0ea5c8]/10 border-b border-[#1a2235] last:border-0">
+                    <div className="text-sm text-white font-medium">{c.nombre}</div>
+                    <div className="text-[11px] text-[#8090a8] truncate">{[c.whatsapp, c.email, c.ubicacion].filter(Boolean).join(" · ") || "sin más datos"}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <Input label="Proyecto" value={form.proyecto} onChange={e => setForm(f => ({ ...f, proyecto: e.target.value }))} placeholder="Descripción breve" />
           <Input label="Email" type="email" value={form.email} onChange={e => setForm(f => ({ ...f, email: e.target.value }))} placeholder="email@ejemplo.com" />
           <Input label="WhatsApp" value={form.whatsapp} onChange={e => setForm(f => ({ ...f, whatsapp: e.target.value }))} placeholder="+502 XXXX-XXXX" />
@@ -932,6 +990,10 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, showToast, addN
                 <span>{zonaAlert.msg}</span>
               </div>
             )}
+          </div>
+          <div className="sm:col-span-2 flex items-center justify-between gap-2 flex-wrap">
+            <span className="text-[11px] text-[#5a6a80]">Escribe el nombre y se rellenan sus datos. «Proyecto» siempre se llena a mano.</span>
+            <Btn size="sm" variant="ghost" onClick={guardarCliente}>💾 Guardar cliente</Btn>
           </div>
           <Input label="Fecha" type="date" value={form.fecha} onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))} />
           <Input label="Validez" value={form.validez} onChange={e => setForm(f => ({ ...f, validez: e.target.value }))} />
@@ -964,7 +1026,7 @@ function CotizadorPage({ catalog, cotizaciones, setCotizaciones, showToast, addN
                 className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0"
               >
                 <option value="">— Seleccionar producto del catálogo —</option>
-                {catalog.map(p => (
+                {[...catalog].sort(porNombre).map(p => (
                   <option key={p.id} value={p.id}>{p.nombre}{p.marca ? ` · ${p.marca}` : ""}</option>
                 ))}
               </select>
@@ -1219,7 +1281,7 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
           <div className="space-y-2">
             {filtered.map(c => (
               <div key={c.id} className="p-3.5 bg-[#060810] rounded-xl border border-[#1a2235]">
-                <div className="flex items-start justify-between gap-3">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="text-sm font-bold text-white">{c.id}</span>
@@ -1228,7 +1290,7 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
                     <div className="text-xs text-[#c8d8e8] mt-1">{c.cliente} · {c.proyecto}</div>
                     <div className="text-xs text-[#8090a8] mt-0.5">{c.fecha} · <span className="text-[#0ea5c8] font-semibold">{fmt(c.total)}</span></div>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap justify-end">
+                  <div className="flex items-center gap-2 flex-wrap sm:justify-end pt-2 sm:pt-0 border-t border-[#1a2235] sm:border-0">
                     <select value={c.estado} onChange={e => changeEstado(c.id, e.target.value as Cotizacion["estado"])}
                       className="bg-[#0b0e1a] border border-[#1a2235] rounded-lg px-2 py-1 text-xs text-[#e8e8f0] focus:outline-none focus:border-[#0ea5c8]">
                       {["pendiente","enviada","aprobada","rechazada"].map(s => <option key={s} value={s}>{s}</option>)}
@@ -1286,7 +1348,7 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
                       }}
                       className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-sm text-[#e8e8f0] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0">
                       <option value="">— Seleccionar producto del catálogo —</option>
-                      {catalog.map(p => <option key={p.id} value={p.id}>{p.nombre}{p.marca ? ` · ${p.marca}` : ""}</option>)}
+                      {[...catalog].sort(porNombre).map(p => <option key={p.id} value={p.id}>{p.nombre}{p.marca ? ` · ${p.marca}` : ""}</option>)}
                     </select>
                     <input value={item.nombre} onChange={e => editUpdItem(item.id, "nombre", e.target.value)} placeholder="Nombre del producto/servicio"
                       className="bg-[#060810] border border-[#1a2235] rounded-lg px-2 py-1.5 text-xs text-[#e8e8f0] focus:outline-none focus:border-[#0ea5c8] w-full min-w-0" />
@@ -1385,7 +1447,7 @@ function CatalogoPage({ catalog, setCatalog, showToast, addNotif, fbUrl }: {
   const filtered = catalog.filter(p =>
     (!search || (p.nombre + p.desc + p.cat + p.marca).toLowerCase().includes(search.toLowerCase())) &&
     (!catFilter || p.cat === catFilter)
-  );
+  ).sort(porNombre); // siempre en orden alfabético
 
   function openModal(p?: Producto) {
     setEditing(p || null);
@@ -4403,7 +4465,7 @@ export default function App() {
     if (!currentUser) return null;
     const props = { showToast, addNotif };
     switch (activeTab) {
-      case "cotizador": return <CotizadorPage catalog={catalog} cotizaciones={cotizaciones} setCotizaciones={setCotizaciones} fbUrl={fbUrl} onFbConfigSaved={handleFbConfigSaved} onFbDisconnect={handleFbDisconnect} {...props} />;
+      case "cotizador": return <CotizadorPage catalog={catalog} redes={redes} cotizaciones={cotizaciones} setCotizaciones={setCotizaciones} fbUrl={fbUrl} onFbConfigSaved={handleFbConfigSaved} onFbDisconnect={handleFbDisconnect} {...props} />;
       case "seguimiento": return <SeguimientoPage cotizaciones={cotizaciones} setCotizaciones={setCotizaciones} catalog={catalog} onCrearOT={crearOTDesdeCotizacion} {...props} />;
       case "catalogo": return <CatalogoPage catalog={catalog} setCatalog={setCatalog} fbUrl={fbUrl} {...props} />;
       case "ventas": return <VentasPage ventas={ventas} setVentas={setVentas} {...props} />;
