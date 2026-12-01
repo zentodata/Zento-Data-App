@@ -1315,7 +1315,7 @@ function SeguimientoPage({ cotizaciones, setCotizaciones, catalog, showToast, ad
         )}
       </Card>
 
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing ? `Editar ${editing.id}` : ""} width="max-w-2xl">
+      <Modal persistent open={!!editing} onClose={() => setEditing(null)} title={editing ? `Editar ${editing.id}` : ""} width="max-w-2xl">
         {editing && (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1560,7 +1560,7 @@ function CatalogoPage({ catalog, setCatalog, showToast, addNotif, fbUrl }: {
         )}
       </Card>
 
-      <Modal open={modal} onClose={() => setModal(false)} title={editing ? "Editar Producto" : "Agregar Producto"}>
+      <Modal persistent open={modal} onClose={() => setModal(false)} title={editing ? "Editar Producto" : "Agregar Producto"}>
         <div className="space-y-3">
           <Input label="Nombre *" value={form.nombre || ""} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} />
           <div className="grid grid-cols-2 gap-3">
@@ -1705,7 +1705,7 @@ function VentasPage({ ventas, setVentas, showToast, addNotif }: {
           </div>
         )}
       </Card>
-      <Modal open={modal} onClose={() => setModal(false)} title="Registrar Venta">
+      <Modal persistent open={modal} onClose={() => setModal(false)} title="Registrar Venta">
         <div className="space-y-3">
           <Input label="Fecha" type="date" value={form.fecha} onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))} />
           <Input label="Cliente" value={form.cliente} onChange={e => setForm(f => ({ ...f, cliente: e.target.value }))} placeholder="Nombre del cliente" />
@@ -1804,7 +1804,7 @@ function InventarioPage({ inventario, setInventario, showToast, addNotif }: {
           </div>
         )}
       </Card>
-      <Modal open={modal} onClose={() => setModal(false)} title="Nuevo Equipo">
+      <Modal persistent open={modal} onClose={() => setModal(false)} title="Nuevo Equipo">
         <div className="space-y-3">
           <Input label="Nombre del Equipo *" value={form.nombre} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} />
           <div className="grid grid-cols-3 gap-3">
@@ -1895,7 +1895,7 @@ function GastosPage({ gastos, setGastos, showToast, addNotif }: {
           </div>
         )}
       </Card>
-      <Modal open={modal} onClose={() => setModal(false)} title="Nuevo Gasto">
+      <Modal persistent open={modal} onClose={() => setModal(false)} title="Nuevo Gasto">
         <div className="space-y-3">
           <Input label="Fecha" type="date" value={form.fecha} onChange={e => setForm(f => ({ ...f, fecha: e.target.value }))} />
           <Select label="Categoría" value={form.categoria} onChange={e => setForm(f => ({ ...f, categoria: e.target.value }))}>
@@ -2003,7 +2003,7 @@ function PagosPage({ pagos, setPagos, showToast, addNotif }: {
         )}
       </Card>
 
-      <Modal open={modal} onClose={() => setModal(false)} title="Nueva Cuenta">
+      <Modal persistent open={modal} onClose={() => setModal(false)} title="Nueva Cuenta">
         <div className="space-y-3">
           <div>
             <label className="text-xs font-semibold text-[#8090a8] mb-1.5 block">Tipo de cuenta *</label>
@@ -2027,7 +2027,7 @@ function PagosPage({ pagos, setPagos, showToast, addNotif }: {
         </div>
       </Modal>
 
-      <Modal open={!!modalPago} onClose={() => setModalPago(null)} title={`${modalPago?.tipo === "pagar" ? "Registrar Pago" : "Registrar Abono"} — ${modalPago?.cliente}`}>
+      <Modal persistent open={!!modalPago} onClose={() => setModalPago(null)} title={`${modalPago?.tipo === "pagar" ? "Registrar Pago" : "Registrar Abono"} — ${modalPago?.cliente}`}>
         <div className="space-y-3">
           <div className="p-3 bg-[#060810] rounded-xl border border-[#1a2235] text-sm">
             <div className="flex justify-between"><span className="text-[#8090a8]">Total:</span><span className="text-white font-bold">{fmt(modalPago?.total || 0)}</span></div>
@@ -4110,7 +4110,7 @@ function UsuariosPage({ users, setUsers, currentUser, showToast, addNotif }: {
         )}
       </Card>
 
-      <Modal open={modal} onClose={() => setModal(false)} title={editing ? "Editar Usuario" : "Crear Usuario"} width="max-w-xl">
+      <Modal persistent open={modal} onClose={() => setModal(false)} title={editing ? "Editar Usuario" : "Crear Usuario"} width="max-w-xl">
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <Input label="Nombre completo *" value={form.nombre || ""} onChange={e => setForm(f => ({ ...f, nombre: e.target.value }))} />
